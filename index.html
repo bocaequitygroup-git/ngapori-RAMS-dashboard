@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ngapori RAMS — Operations Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#241F1A;
+    --ink-soft:#5B5348;
+    --canvas:#E7E0CC;
+    --canvas-deep:#D9CEAF;
+    --card:#FBF8EF;
+    --card-line:rgba(36,31,26,0.14);
+    --rust:#A8431F;
+    --rust-dark:#7C2E15;
+    --sage:#4E6248;
+    --sage-dark:#37452F;
+    --ochre:#B8801E;
+    --ochre-dark:#845C11;
+    --steel:#3C5164;
+    --steel-dark:#2A3A48;
+    --shadow:rgba(36,31,26,0.28);
+    --focus:#2F6FB5;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; }
+  body{
+    background:
+      repeating-linear-gradient(115deg, rgba(36,31,26,0.025) 0px, rgba(36,31,26,0.025) 1px, transparent 1px, transparent 5px),
+      var(--canvas);
+    color:var(--ink);
+    font-family:'IBM Plex Sans', system-ui, sans-serif;
+    min-height:100vh;
+    -webkit-font-smoothing:antialiased;
+  }
+  h1,h2,h3,.display{ font-family:'Oswald','IBM Plex Sans',sans-serif; font-weight:600; letter-spacing:0.02em; margin:0; }
+  .mono{ font-family:'IBM Plex Mono', monospace; }
+  button{ font-family:inherit; }
+  input,select{ font-family:'IBM Plex Sans', sans-serif; }
+  a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focus-visible{
+    outline:3px solid var(--focus); outline-offset:2px;
+  }
+
+  .shell{ max-width:1360px; margin:0 auto; padding:0 0 60px; }
+
+  /* ---------- stamped header ---------- */
+  .tag-header{
+    position:relative; background:linear-gradient(180deg, var(--rust) 0%, var(--rust-dark) 100%);
+    color:#F4E9D8; padding:22px 26px 24px; box-shadow:0 6px 18px var(--shadow); overflow:hidden;
+  }
+  .tag-header::before{
+    content:""; position:absolute; inset:0;
+    background:repeating-linear-gradient(135deg, rgba(255,255,255,0.05) 0 2px, transparent 2px 9px);
+    pointer-events:none;
+  }
+  .rivet{ position:absolute; width:9px; height:9px; border-radius:50%;
+    background:radial-gradient(circle at 35% 35%, #F4E9D8, #8B4526 70%, #5c2a12 100%); box-shadow:0 1px 2px rgba(0,0,0,0.5); }
+  .rivet.tl{ top:10px; left:12px; } .rivet.tr{ top:10px; right:12px; }
+  .rivet.bl{ bottom:10px; left:12px; } .rivet.br{ bottom:10px; right:12px; }
+
+  .header-row{ position:relative; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:14px; }
+  .header-row .eyebrow{ font-size:11px; letter-spacing:0.18em; text-transform:uppercase; opacity:0.85; margin-bottom:4px; }
+  .header-row h1{ font-size:26px; text-transform:uppercase; line-height:1.1; }
+  .header-row .sub{ font-size:13px; margin-top:3px; opacity:0.88; }
+
+  .sync-panel{ display:flex; align-items:center; gap:12px; }
+  .live-badge{ display:flex; align-items:center; gap:7px; background:rgba(0,0,0,0.2); border:1px solid rgba(244,233,216,0.35); border-radius:20px; padding:6px 12px 6px 10px; font-size:12px; }
+  .live-dot{ width:8px; height:8px; border-radius:50%; background:#7CD68A; box-shadow:0 0 0 rgba(124,214,138,0.6); animation:pulse 2s infinite; }
+  .live-dot.err{ background:#E39B5A; }
+  @keyframes pulse{
+    0%{ box-shadow:0 0 0 0 rgba(124,214,138,0.55); }
+    70%{ box-shadow:0 0 0 7px rgba(124,214,138,0); }
+    100%{ box-shadow:0 0 0 0 rgba(124,214,138,0); }
+  }
+  .sync-text{ font-size:11.5px; opacity:0.85; }
+  .sync-text b{ font-weight:600; opacity:1; }
+  .refresh-btn{
+    background:none; border:1px solid rgba(244,233,216,0.5); color:#F4E9D8; border-radius:7px;
+    padding:8px 13px; font-size:12.5px; cursor:pointer; display:flex; align-items:center; gap:6px;
+  }
+  .refresh-btn:hover{ background:rgba(244,233,216,0.12); }
+  .refresh-btn .spin{ display:inline-block; transition:transform 0.5s ease; }
+  .refresh-btn.spinning .spin{ animation:spin 0.6s linear; }
+  @keyframes spin{ from{ transform:rotate(0deg); } to{ transform:rotate(360deg); } }
+
+  .load-banner{ position:relative; margin-top:14px; font-size:12px; opacity:0.85; }
+  .load-banner.err{ color:#F6D3B7; }
+
+  /* ---------- KPI strip ---------- */
+  .kpi-grid{
+    display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:10px;
+    padding:18px 20px 0;
+  }
+  .kpi-tile{
+    background:var(--card); border:1px solid var(--card-line); border-radius:11px;
+    padding:14px 15px; box-shadow:0 2px 6px rgba(36,31,26,0.10);
+  }
+  .kpi-tile .num{ font-family:'IBM Plex Mono', monospace; font-size:26px; font-weight:600; line-height:1; }
+  .kpi-tile .lbl{ font-size:10.5px; text-transform:uppercase; letter-spacing:0.05em; color:var(--ink-soft); margin-top:6px; line-height:1.3; }
+  .kpi-tile.good .num{ color:var(--sage-dark); }
+  .kpi-tile.warn .num{ color:var(--ochre-dark); }
+  .kpi-tile.danger .num{ color:var(--rust-dark); }
+  .kpi-tile.neutral .num{ color:var(--steel-dark); }
+
+  /* ---------- layout grid ---------- */
+  .dash-grid{ display:grid; grid-template-columns:1.75fr 1fr; gap:16px; padding:18px 20px 0; align-items:start; }
+  @media (max-width: 980px){ .dash-grid{ grid-template-columns:1fr; } }
+
+  .col{ display:flex; flex-direction:column; gap:16px; min-width:0; }
+
+  .panel{
+    background:var(--card); border:1px solid var(--card-line); border-radius:12px;
+    box-shadow:0 2px 8px rgba(36,31,26,0.08); overflow:hidden;
+  }
+  .panel-head{ display:flex; justify-content:space-between; align-items:center; padding:14px 16px 0; }
+  .panel-title{ font-size:12px; text-transform:uppercase; letter-spacing:0.1em; color:var(--ink-soft); font-weight:600; }
+  .panel-count{ font-size:11px; color:var(--ink-soft); font-family:'IBM Plex Mono', monospace; }
+  .panel-body{ padding:12px 16px 16px; }
+
+  /* fleet status + upcoming, side by side */
+  .split-row{ display:grid; grid-template-columns:1fr 1fr; gap:0; }
+  .split-row > .panel-body{ border-right:1px dashed var(--card-line); }
+  .split-row > .panel-body:last-child{ border-right:none; }
+  @media (max-width:640px){ .split-row{ grid-template-columns:1fr; } .split-row > .panel-body{ border-right:none; border-bottom:1px dashed var(--card-line); } }
+
+  .donut-wrap{ display:flex; align-items:center; gap:16px; }
+  .legend{ display:flex; flex-direction:column; gap:7px; font-size:12px; }
+  .legend-row{ display:flex; align-items:center; gap:7px; }
+  .legend-dot{ width:9px; height:9px; border-radius:3px; flex:0 0 auto; }
+  .legend-val{ font-family:'IBM Plex Mono', monospace; font-weight:600; margin-left:auto; padding-left:10px; }
+
+  .service-list{ display:flex; flex-direction:column; gap:8px; max-height:210px; overflow-y:auto; }
+  .service-item{ display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:12.5px; padding:7px 9px; border-radius:7px; background:var(--canvas); }
+  .service-item .aid{ font-family:'IBM Plex Mono', monospace; font-weight:600; }
+  .service-item .aname{ color:var(--ink-soft); font-size:11px; display:block; }
+  .service-item .due{ font-size:11px; font-weight:600; white-space:nowrap; }
+  .service-item.overdue{ background:rgba(124,46,21,0.10); }
+  .service-item.overdue .due{ color:var(--rust-dark); }
+  .service-item.soon{ background:rgba(184,128,30,0.10); }
+  .service-item.soon .due{ color:var(--ochre-dark); }
+  .empty-note{ font-size:12.5px; color:var(--ink-soft); padding:10px 2px; line-height:1.5; }
+
+  /* activity feed */
+  .feed{ display:flex; flex-direction:column; gap:8px; max-height:360px; overflow-y:auto; }
+  .feed-item{
+    display:flex; gap:10px; padding:10px 11px; border-radius:9px; background:var(--canvas);
+    border-left:3px solid var(--card-line); font-size:12.5px;
+  }
+  .feed-item.type-insp{ border-left-color:var(--steel); }
+  .feed-item.type-repair{ border-left-color:var(--rust); }
+  .feed-item.type-service{ border-left-color:var(--sage); }
+  .feed-item.type-other{ border-left-color:var(--ochre); }
+  .feed-item.flash{ animation:flashIn 1.8s ease; }
+  @keyframes flashIn{ 0%{ background:rgba(168,67,31,0.22); } 100%{ background:var(--canvas); } }
+  .feed-icon{ font-size:15px; line-height:1.3; flex:0 0 auto; }
+  .feed-main{ min-width:0; flex:1; }
+  .feed-row1{ display:flex; justify-content:space-between; gap:8px; }
+  .feed-title{ font-weight:600; }
+  .feed-time{ font-size:10.5px; color:var(--ink-soft); white-space:nowrap; font-family:'IBM Plex Mono', monospace; }
+  .feed-desc{ color:var(--ink-soft); margin-top:2px; line-height:1.4; }
+  .feed-meta{ margin-top:4px; display:flex; gap:8px; flex-wrap:wrap; font-size:10.5px; color:var(--ink-soft); }
+  .tag-pill{ font-size:10px; text-transform:uppercase; letter-spacing:0.04em; font-weight:600; padding:2px 7px; border-radius:20px; }
+  .tag-pill.completed{ background:rgba(78,98,72,0.16); color:var(--sage-dark); }
+  .tag-pill.open{ background:rgba(184,128,30,0.18); color:var(--ochre-dark); }
+  .tag-pill.emergency, .tag-pill.high{ background:rgba(168,67,31,0.18); color:var(--rust); }
+
+  /* alerts */
+  .alert-list{ display:flex; flex-direction:column; gap:8px; }
+  .alert-item{ display:flex; gap:9px; align-items:flex-start; padding:9px 10px; border-radius:8px; font-size:12.5px; line-height:1.4; }
+  .alert-item.danger{ background:rgba(124,46,21,0.09); border:1px solid rgba(124,46,21,0.22); }
+  .alert-item.warn{ background:rgba(184,128,30,0.10); border:1px solid rgba(184,128,30,0.24); }
+  .alert-item .adot{ width:8px; height:8px; border-radius:50%; margin-top:4px; flex:0 0 auto; }
+  .alert-item.danger .adot{ background:var(--rust-dark); }
+  .alert-item.warn .adot{ background:var(--ochre-dark); }
+  .alert-item b{ display:block; }
+  .alert-item span.sub{ color:var(--ink-soft); font-size:11.5px; }
+  .all-clear{ font-size:12.5px; color:var(--sage-dark); padding:8px 2px; font-weight:600; }
+
+  /* parts */
+  .parts-table{ width:100%; border-collapse:collapse; font-size:12.5px; }
+  .parts-table th{ text-align:left; font-size:10px; text-transform:uppercase; letter-spacing:0.05em; color:var(--ink-soft); padding:0 6px 6px; font-weight:600; }
+  .parts-table td{ padding:7px 6px; border-top:1px dashed var(--card-line); }
+  .parts-table tr:first-child td{ border-top:none; }
+  .stock-pill{ font-size:10px; text-transform:uppercase; font-weight:700; padding:2px 8px; border-radius:20px; letter-spacing:0.04em; }
+  .stock-pill.ok{ background:rgba(78,98,72,0.16); color:var(--sage-dark); }
+  .stock-pill.low{ background:rgba(168,67,31,0.18); color:var(--rust-dark); }
+
+  /* capex */
+  .capex-item{ display:flex; justify-content:space-between; gap:10px; padding:9px 10px; border-radius:8px; background:var(--canvas); font-size:12.5px; margin-bottom:8px; }
+  .capex-item:last-child{ margin-bottom:0; }
+  .capex-item .ci-name{ font-weight:600; }
+  .capex-item .ci-reason{ color:var(--ink-soft); font-size:11px; margin-top:1px; }
+  .capex-item .ci-right{ text-align:right; white-space:nowrap; }
+  .capex-item .ci-cost{ font-family:'IBM Plex Mono', monospace; font-weight:600; }
+  .capex-item .ci-year{ font-size:11px; color:var(--ink-soft); }
+
+  /* spend trend */
+  .spend-summary{ display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px; }
+  .spend-summary .amt{ font-family:'IBM Plex Mono', monospace; font-size:20px; font-weight:600; }
+  .spend-summary .lbl{ font-size:11px; color:var(--ink-soft); text-transform:uppercase; letter-spacing:0.05em; }
+
+  /* asset registry table */
+  .filter-row{ display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+  .filter-chip{
+    border:1.5px solid var(--card-line); background:#fff; border-radius:20px; padding:6px 13px;
+    font-size:12px; font-weight:500; cursor:pointer;
+  }
+  .filter-chip.active{ border-color:var(--rust); background:var(--rust); color:#F9F2E7; font-weight:600; }
+  .search-box{ width:100%; padding:10px 12px; border-radius:8px; border:1.5px solid var(--card-line); background:#fff; font-size:13.5px; margin-bottom:10px; }
+
+  .asset-table-wrap{ overflow-x:auto; }
+  table.asset-table{ width:100%; border-collapse:collapse; font-size:12.5px; min-width:640px; }
+  .asset-table th{ text-align:left; font-size:10px; text-transform:uppercase; letter-spacing:0.05em; color:var(--ink-soft); padding:0 8px 8px; font-weight:600; position:sticky; top:0; background:var(--card); }
+  .asset-table td{ padding:9px 8px; border-top:1px dashed var(--card-line); vertical-align:top; }
+  .asset-table tr:first-child td{ border-top:none; }
+  .asset-table .aid{ font-family:'IBM Plex Mono', monospace; font-weight:600; }
+  .asset-table .aname{ color:var(--ink-soft); font-size:11.5px; }
+  .status-badge{ font-size:10px; text-transform:uppercase; letter-spacing:0.05em; font-weight:600; padding:3px 9px; border-radius:20px; white-space:nowrap; }
+  .status-badge.op{ background:rgba(78,98,72,0.16); color:var(--sage-dark); }
+  .status-badge.need{ background:rgba(184,128,30,0.18); color:var(--ochre-dark); }
+  .status-badge.down{ background:rgba(124,46,21,0.16); color:var(--rust-dark); }
+  .status-badge.other{ background:rgba(60,81,100,0.16); color:var(--steel-dark); }
+  .row-overdue{ background:rgba(124,46,21,0.05); }
+
+  footer.credit{ text-align:center; font-size:11px; color:var(--ink-soft); padding:26px 20px 10px; line-height:1.7; }
+  footer.credit a{ color:var(--steel); }
+
+  ::-webkit-scrollbar{ width:8px; height:8px; }
+  ::-webkit-scrollbar-thumb{ background:var(--canvas-deep); border-radius:8px; }
+
+  @media (prefers-reduced-motion: reduce){
+    .live-dot{ animation:none; }
+    .feed-item.flash{ animation:none; }
+    .refresh-btn.spinning .spin{ animation:none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <div class="tag-header">
+    <span class="rivet tl"></span><span class="rivet tr"></span><span class="rivet bl"></span><span class="rivet br"></span>
+    <div class="header-row">
+      <div>
+        <div class="eyebrow">Ngapori Ranch · Founder &amp; Manager View</div>
+        <h1>Operations Dashboard</h1>
+        <div class="sub">Live status across every tracked asset, work order and part.</div>
+      </div>
+      <div class="sync-panel">
+        <div class="live-badge"><span class="live-dot" id="liveDot"></span><span id="liveLabel">Live</span></div>
+        <div class="sync-text">Synced <b id="syncAgo">just now</b></div>
+        <button class="refresh-btn" id="refreshBtn"><span class="spin">⟳</span> Refresh</button>
+      </div>
+    </div>
+    <div class="load-banner" id="loadBanner">Loading live data from the Ngapori_RAMS_v2 sheet…</div>
+  </div>
+
+  <!-- KPI strip -->
+  <div class="kpi-grid" id="kpiGrid"></div>
+
+  <div class="dash-grid">
+    <!-- MAIN COLUMN -->
+    <div class="col">
+      <div class="panel">
+        <div class="split-row">
+          <div class="panel-body">
+            <div class="panel-title" style="margin-bottom:10px;">Fleet Status</div>
+            <div class="donut-wrap" id="donutWrap"></div>
+          </div>
+          <div class="panel-body">
+            <div class="panel-title" style="margin-bottom:10px;">Upcoming &amp; Overdue Service</div>
+            <div class="service-list" id="serviceList"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title">Live Activity Feed</div>
+          <div class="panel-count" id="feedCount"></div>
+        </div>
+        <div class="panel-body"><div class="feed" id="feed"></div></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title">Asset Registry</div>
+          <div class="panel-count" id="assetCount"></div>
+        </div>
+        <div class="panel-body">
+          <input type="text" class="search-box" id="assetSearch" placeholder="Search by asset ID, name, location…">
+          <div class="filter-row" id="filterRow"></div>
+          <div class="asset-table-wrap">
+            <table class="asset-table">
+              <thead><tr>
+                <th>Asset</th><th>Type / Location</th><th>Status</th><th>Next Service</th><th>Value</th>
+              </tr></thead>
+              <tbody id="assetTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SIDEBAR -->
+    <div class="col">
+      <div class="panel">
+        <div class="panel-head"><div class="panel-title">Alerts</div><div class="panel-count" id="alertCount"></div></div>
+        <div class="panel-body"><div class="alert-list" id="alertList"></div></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><div class="panel-title">Parts Inventory</div><div class="panel-count" id="partsCount"></div></div>
+        <div class="panel-body">
+          <table class="parts-table">
+            <thead><tr><th>Part</th><th>On Hand</th><th>Status</th></tr></thead>
+            <tbody id="partsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><div class="panel-title">Capital Expenditure Plan</div><div class="panel-count" id="capexCount"></div></div>
+        <div class="panel-body" id="capexBody"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><div class="panel-title">Maintenance Spend</div></div>
+        <div class="panel-body">
+          <div class="spend-summary">
+            <div><div class="amt" id="spendYtd">$0</div><div class="lbl">Year to date</div></div>
+          </div>
+          <div id="sparklineWrap"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="credit">
+    Read-only live view of ASSET_REGISTRY, MAINTENANCE_LOG, PARTS_INVENTORY and CAPEX_PLAN in Ngapori_RAMS_v2.<br>
+    Auto-refreshes every 45 seconds. For field work orders and asset registration, use the RAMS Field Maintenance Portal.
+  </footer>
+</div>
+
+<script>
+  /* =========================================================================
+     DATA LAYER — same published Google Sheet CSV endpoints as the field portal.
+     Read-only: this dashboard never writes to the sheet.
+  ========================================================================= */
+  var CSV_URLS = {
+    assetRegistry:  'https://docs.google.com/spreadsheets/d/e/2PACX-1vQM02HuMHLqJULbCQeVT_BevFB99EhCgVdHLrVFNBiO4ra0D4OHYiuCzphgAWMD_dvp1tRTDHNPAlSG/pub?gid=827432641&single=true&output=csv',
+    maintenanceLog: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQM02HuMHLqJULbCQeVT_BevFB99EhCgVdHLrVFNBiO4ra0D4OHYiuCzphgAWMD_dvp1tRTDHNPAlSG/pub?gid=548316161&single=true&output=csv',
+    partsInventory: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQM02HuMHLqJULbCQeVT_BevFB99EhCgVdHLrVFNBiO4ra0D4OHYiuCzphgAWMD_dvp1tRTDHNPAlSG/pub?gid=1759849016&single=true&output=csv',
+    capexPlan:      'https://docs.google.com/spreadsheets/d/e/2PACX-1vQM02HuMHLqJULbCQeVT_BevFB99EhCgVdHLrVFNBiO4ra0D4OHYiuCzphgAWMD_dvp1tRTDHNPAlSG/pub?gid=1651068684&single=true&output=csv',
+    settings:       'https://docs.google.com/spreadsheets/d/e/2PACX-1vQM02HuMHLqJULbCQeVT_BevFB99EhCgVdHLrVFNBiO4ra0D4OHYiuCzphgAWMD_dvp1tRTDHNPAlSG/pub?gid=1074991317&single=true&output=csv'
+  };
+
+  var REFRESH_MS = 45000;
+
+  function parseCsv(text){
+    var rows = [], field = '', row = [], inQuotes = false;
+    for (var i = 0; i < text.length; i++){
+      var c = text[i], n = text[i+1];
+      if (inQuotes){
+        if (c === '"' && n === '"'){ field += '"'; i++; }
+        else if (c === '"'){ inQuotes = false; }
+        else field += c;
+      } else {
+        if (c === '"') inQuotes = true;
+        else if (c === ','){ row.push(field); field = ''; }
+        else if (c === '\r'){ continue; }
+        else if (c === '\n'){ row.push(field); rows.push(row); row = []; field = ''; }
+        else field += c;
+      }
+    }
+    if (field !== '' || row.length){ row.push(field); rows.push(row); }
+    return rows;
+  }
+
+  function fetchCsv(url){
+    return fetch(url, { cache: 'no-store' }).then(function(r){
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.text();
+    }).then(parseCsv);
+  }
+
+  function findHeaderRow(rows, firstCol){
+    for (var i = 0; i < rows.length; i++){ if (rows[i] && rows[i][0] === firstCol) return i; }
+    return -1;
+  }
+
+  function rowsToObject(rows, headerIdx){
+    var header = rows[headerIdx], out = [];
+    for (var i = headerIdx + 1; i < rows.length; i++){
+      var r = rows[i];
+      if (!r || r.length === 0) continue;
+      var empty = r.every(function(c){ return c === '' || c == null; });
+      if (empty) continue;
+      var obj = {};
+      for (var h = 0; h < header.length; h++){ obj[header[h]] = r[h] !== undefined ? r[h] : ''; }
+      out.push(obj);
+    }
+    return out;
+  }
+
+  function num(s, def){ var n = parseFloat(s); return isNaN(n) ? (def || 0) : n; }
+  function dateOnly(s){ return (s || '').toString().slice(0, 10); }
+  function toDate(s){
+    if (!s) return null;
+    var str = String(s).trim();
+    if (!str) return null;
+    var d = new Date(str.replace(' ', 'T'));
+    return isNaN(d.getTime()) ? null : d;
+  }
+  function escapeHtml(s){
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+      return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c];
+    });
+  }
+  function money(n){ return '$' + Math.round(n).toLocaleString('en-US'); }
+
+  function mapAssets(rows){
+    var h = findHeaderRow(rows, 'Asset_ID');
+    if (h < 0) return [];
+    return rowsToObject(rows, h).map(function(r){
+      return {
+        assetId: r.Asset_ID, assetName: r.Asset_Name, category: r.Category,
+        assetType: r.Asset_Type || '', location: r.Location || '',
+        status: r.Status || 'Operational',
+        serviceIntervalDays: num(r.Service_Interval_Days, 90),
+        lastServiced: toDate(r.Last_Serviced), nextServiceDue: toDate(r.Next_Service_Due),
+        purchasePrice: num(r.Purchase_Price_USD, 0), manufacturer: r.Manufacturer || ''
+      };
+    }).filter(function(a){ return a.assetId; });
+  }
+
+  function mapParts(rows, lowMult){
+    var h = findHeaderRow(rows, 'Part_Name');
+    if (h < 0) return [];
+    return rowsToObject(rows, h).map(function(r){
+      var onHand = num(r.On_Hand, 0), minimum = num(r.Minimum, 0);
+      var status = r.Status || (onHand <= minimum * lowMult ? 'LOW' : 'OK');
+      return { name: r.Part_Name, onHand: onHand, minimum: minimum, status: status };
+    }).filter(function(p){ return p.name; });
+  }
+
+  function mapLog(rows){
+    var h = findHeaderRow(rows, 'Log_ID');
+    if (h < 0) return [];
+    return rowsToObject(rows, h).map(function(r){
+      return {
+        logId: r.Log_ID, timestamp: toDate(r.Timestamp), assetId: r.Asset_ID || '',
+        workType: r.Work_Type || '', priority: r.Priority || '', description: r.Description || '',
+        reportedBy: r.Reported_By_User || '', assignedTo: r.Assigned_To || '',
+        hours: num(r.Hours, 0), cost: num(r.Cost_USD, 0), materialCost: num(r.Material_Cost_USD, 0),
+        status: r.Status || ''
+      };
+    }).filter(function(l){ return l.logId; }).sort(function(a,b){
+      var ta = a.timestamp ? a.timestamp.getTime() : 0, tb = b.timestamp ? b.timestamp.getTime() : 0;
+      return tb - ta;
+    });
+  }
+
+  function mapCapex(rows){
+    var h = findHeaderRow(rows, 'Item');
+    if (h < 0) return [];
+    return rowsToObject(rows, h).map(function(r){
+      return { item: r.Item, reason: r.Reason || '', targetYear: num(r.Target_Year, 0), estimatedCost: num(r.Estimated_Cost, 0), status: r.Status || '' };
+    }).filter(function(c){ return c.item; }).sort(function(a,b){ return a.targetYear - b.targetYear; });
+  }
+
+  function mapSettings(rows){
+    var params = {};
+    var p = findHeaderRow(rows, 'Parameter');
+    if (p >= 0){
+      for (var k = p + 1; k < rows.length; k++){
+        var rr = rows[k];
+        if (!rr || !rr[0]) continue;
+        params[rr[0]] = rr[1];
+      }
+    }
+    return { lowStockMultiplier: num(params.Low_Stock_Alert_Threshold_Multiplier, 1) };
+  }
+
+  function loadAll(cb){
+    var keys = Object.keys(CSV_URLS), results = {}, done = 0, failed = [];
+    keys.forEach(function(key){
+      fetchCsv(CSV_URLS[key]).then(function(rows){ results[key] = rows; })
+        .catch(function(err){ failed.push(key); results[key] = []; })
+        .then(function(){
+          done++;
+          if (done === keys.length){
+            var settings = mapSettings(results.settings || []);
+            cb({
+              assets: mapAssets(results.assetRegistry || []),
+              parts: mapParts(results.partsInventory || [], settings.lowStockMultiplier),
+              log: mapLog(results.maintenanceLog || []),
+              capex: mapCapex(results.capexPlan || []),
+              errors: failed
+            });
+          }
+        });
+    });
+  }
+
+  /* =========================================================================
+     RENDER HELPERS
+  ========================================================================= */
+  function timeAgo(d){
+    if (!d) return '—';
+    var s = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+    if (s < 5) return 'just now';
+    if (s < 60) return s + 's ago';
+    var m = Math.floor(s / 60);
+    if (m < 60) return m + 'm ago';
+    var h = Math.floor(m / 60);
+    if (h < 24) return h + 'h ago';
+    var days = Math.floor(h / 24);
+    return days + 'd ago';
+  }
+
+  function statusClass(status){
+    if (status === 'Operational') return 'op';
+    if (status === 'Needs Service') return 'need';
+    if (status === 'Out of Order') return 'down';
+    return 'other';
+  }
+
+  var STATUS_COLORS = { 'Operational':'var(--sage)', 'Needs Service':'var(--ochre)', 'Out of Order':'var(--rust)', 'Other':'var(--steel)' };
+
+  function renderKpis(data){
+    var assets = data.assets, log = data.log, parts = data.parts, capex = data.capex;
+    var op = assets.filter(function(a){ return a.status === 'Operational'; }).length;
+    var need = assets.filter(function(a){ return a.status === 'Needs Service'; }).length;
+    var down = assets.filter(function(a){ return a.status === 'Out of Order'; }).length;
+    var now = new Date();
+    var overdue = assets.filter(function(a){ return a.nextServiceDue && a.nextServiceDue < now; }).length;
+    var lowParts = parts.filter(function(p){ return String(p.status).toUpperCase() === 'LOW'; }).length;
+    var openWo = log.filter(function(l){ return l.status && !/completed|closed/i.test(l.status); }).length;
+    var assetBasis = assets.reduce(function(s,a){ return s + a.purchasePrice; }, 0);
+    var capexPlanned = capex.reduce(function(s,c){ return s + c.estimatedCost; }, 0);
+
+    var tiles = [
+      { num: op, lbl: 'Operational Assets', cls: 'good' },
+      { num: need, lbl: 'Needs Service', cls: need ? 'warn' : 'neutral' },
+      { num: down, lbl: 'Out of Order', cls: down ? 'danger' : 'neutral' },
+      { num: overdue, lbl: 'Overdue Service', cls: overdue ? 'danger' : 'neutral' },
+      { num: lowParts, lbl: 'Low Parts Alerts', cls: lowParts ? 'warn' : 'neutral' },
+      { num: openWo, lbl: 'Open Work Orders', cls: openWo ? 'warn' : 'neutral' },
+      { num: money(assetBasis), lbl: 'Total Asset Basis', cls: 'neutral' },
+      { num: money(capexPlanned), lbl: 'Planned CAPEX', cls: 'neutral' }
+    ];
+    document.getElementById('kpiGrid').innerHTML = tiles.map(function(t){
+      return '<div class="kpi-tile ' + t.cls + '"><div class="num">' + t.num + '</div><div class="lbl">' + t.lbl + '</div></div>';
+    }).join('');
+  }
+
+  function renderDonut(assets){
+    var counts = { 'Operational':0, 'Needs Service':0, 'Out of Order':0, 'Other':0 };
+    assets.forEach(function(a){
+      if (counts[a.status] !== undefined) counts[a.status]++; else counts['Other']++;
+    });
+    var total = assets.length || 1;
+    var r = 46, cx = 56, cy = 56, circumference = 2 * Math.PI * r;
+    var offset = 0, segs = '';
+    Object.keys(counts).forEach(function(k){
+      var v = counts[k];
+      if (!v) return;
+      var frac = v / total, len = frac * circumference;
+      segs += '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="' + STATUS_COLORS[k] +
+        '" stroke-width="16" stroke-dasharray="' + len + ' ' + (circumference - len) + '" stroke-dashoffset="' + (-offset) + '" transform="rotate(-90 ' + cx + ' ' + cy + ')"></circle>';
+      offset += len;
+    });
+    var svg = '<svg width="112" height="112" viewBox="0 0 112 112">' + segs +
+      '<circle cx="' + cx + '" cy="' + cy + '" r="30" fill="var(--card)"></circle>' +
+      '<text x="' + cx + '" y="' + (cy - 2) + '" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-weight="600" font-size="20" fill="var(--ink)">' + total + '</text>' +
+      '<text x="' + cx + '" y="' + (cy + 14) + '" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="8.5" letter-spacing="0.05em" fill="var(--ink-soft)">ASSETS</text>' +
+      '</svg>';
+    var legend = '<div class="legend">' + Object.keys(counts).filter(function(k){ return counts[k] > 0; }).map(function(k){
+      return '<div class="legend-row"><span class="legend-dot" style="background:' + STATUS_COLORS[k] + '"></span>' + k + '<span class="legend-val">' + counts[k] + '</span></div>';
+    }).join('') + '</div>';
+    document.getElementById('donutWrap').innerHTML = svg + legend;
+  }
+
+  function renderServiceList(assets){
+    var now = new Date();
+    var withDue = assets.filter(function(a){ return a.nextServiceDue; }).sort(function(a,b){ return a.nextServiceDue - b.nextServiceDue; }).slice(0, 8);
+    if (!withDue.length){
+      document.getElementById('serviceList').innerHTML = '<div class="empty-note">No assets have a service date on record yet.</div>';
+      return;
+    }
+    document.getElementById('serviceList').innerHTML = withDue.map(function(a){
+      var overdue = a.nextServiceDue < now;
+      var daysDiff = Math.round((a.nextServiceDue - now) / 86400000);
+      var soon = !overdue && daysDiff <= 14;
+      var dueTxt = overdue ? Math.abs(daysDiff) + 'd overdue' : (daysDiff === 0 ? 'Due today' : 'In ' + daysDiff + 'd');
+      var cls = overdue ? 'overdue' : (soon ? 'soon' : '');
+      return '<div class="service-item ' + cls + '"><div><span class="aid">' + escapeHtml(a.assetId) + '</span><span class="aname">' + escapeHtml(a.assetName || '') + '</span></div><div class="due">' + dueTxt + '</div></div>';
+    }).join('');
+  }
+
+  var WORK_ICONS = { 'Inspection':'🔍', 'Damage / Repair Needed':'🔧', 'Service':'🛠', 'Upgrade':'⬆' };
+  function feedTypeClass(workType){
+    if (/inspect/i.test(workType)) return 'type-insp';
+    if (/damage|repair/i.test(workType)) return 'type-repair';
+    if (/service/i.test(workType)) return 'type-service';
+    return 'type-other';
+  }
+
+  var prevLogIds = null;
+  function renderFeed(log){
+    var recent = log.slice(0, 14);
+    document.getElementById('feedCount').textContent = log.length + ' total';
+    if (!recent.length){
+      document.getElementById('feed').innerHTML = '<div class="empty-note">No work orders logged yet.</div>';
+      return;
+    }
+    var isNewSet = prevLogIds !== null;
+    document.getElementById('feed').innerHTML = recent.map(function(l){
+      var isNew = isNewSet && !prevLogIds.has(l.logId);
+      var statusCls = /completed|closed/i.test(l.status) ? 'completed' : 'open';
+      var icon = WORK_ICONS[l.workType] || '📋';
+      var priorityPill = (l.priority && /high|emergency/i.test(l.priority)) ? '<span class="tag-pill ' + l.priority.toLowerCase() + '">' + escapeHtml(l.priority) + '</span>' : '';
+      return '<div class="feed-item ' + feedTypeClass(l.workType) + (isNew ? ' flash' : '') + '">' +
+        '<div class="feed-icon">' + icon + '</div>' +
+        '<div class="feed-main">' +
+          '<div class="feed-row1"><div class="feed-title">' + escapeHtml(l.workType || 'Work order') + (l.assetId ? ' · <span class="mono">' + escapeHtml(l.assetId) + '</span>' : '') + '</div>' +
+          '<div class="feed-time">' + timeAgo(l.timestamp) + '</div></div>' +
+          (l.description ? '<div class="feed-desc">' + escapeHtml(l.description) + '</div>' : '') +
+          '<div class="feed-meta">' +
+            (l.reportedBy ? '<span>' + escapeHtml(l.reportedBy) + '</span>' : '') +
+            (l.status ? '<span class="tag-pill ' + statusCls + '">' + escapeHtml(l.status) + '</span>' : '') +
+            priorityPill +
+            (l.cost || l.materialCost ? '<span>' + money(l.cost + l.materialCost) + '</span>' : '') +
+          '</div>' +
+        '</div></div>';
+    }).join('');
+    prevLogIds = new Set(log.map(function(l){ return l.logId; }));
+  }
+
+  function renderAlerts(data){
+    var now = new Date();
+    var alerts = [];
+    data.assets.filter(function(a){ return a.status === 'Out of Order'; }).forEach(function(a){
+      alerts.push({ level:'danger', title: a.assetId + ' is Out of Order', sub: (a.assetName || '') + ' — ' + (a.location || 'no location on file') });
+    });
+    data.assets.filter(function(a){ return a.nextServiceDue && a.nextServiceDue < now && a.status !== 'Out of Order'; }).forEach(function(a){
+      var days = Math.abs(Math.round((a.nextServiceDue - now) / 86400000));
+      alerts.push({ level:'danger', title: a.assetId + ' service is ' + days + 'd overdue', sub: a.assetName || '' });
+    });
+    data.parts.filter(function(p){ return String(p.status).toUpperCase() === 'LOW'; }).forEach(function(p){
+      alerts.push({ level:'warn', title: p.name + ' is low on stock', sub: p.onHand + ' on hand, minimum ' + p.minimum });
+    });
+    data.log.filter(function(l){ return l.priority && /high|emergency/i.test(l.priority) && l.status && !/completed|closed/i.test(l.status); }).forEach(function(l){
+      alerts.push({ level:'danger', title: (l.priority) + ' priority work order open' + (l.assetId ? ' — ' + l.assetId : ''), sub: l.description || '' });
+    });
+    document.getElementById('alertCount').textContent = alerts.length;
+    if (!alerts.length){
+      document.getElementById('alertList').innerHTML = '<div class="all-clear">✓ All clear — no active alerts.</div>';
+      return;
+    }
+    alerts.sort(function(a,b){ return a.level === b.level ? 0 : (a.level === 'danger' ? -1 : 1); });
+    document.getElementById('alertList').innerHTML = alerts.map(function(a){
+      return '<div class="alert-item ' + a.level + '"><span class="adot"></span><div><b>' + escapeHtml(a.title) + '</b><span class="sub">' + escapeHtml(a.sub) + '</span></div></div>';
+    }).join('');
+  }
+
+  function renderParts(parts){
+    document.getElementById('partsCount').textContent = parts.length;
+    if (!parts.length){
+      document.getElementById('partsBody').innerHTML = '<tr><td colspan="3" style="color:var(--ink-soft); padding:10px 6px;">No parts on record.</td></tr>';
+      return;
+    }
+    document.getElementById('partsBody').innerHTML = parts.map(function(p){
+      var low = String(p.status).toUpperCase() === 'LOW';
+      return '<tr><td>' + escapeHtml(p.name) + '</td><td class="mono">' + p.onHand + '</td><td><span class="stock-pill ' + (low ? 'low' : 'ok') + '">' + (low ? 'Low' : 'OK') + '</span></td></tr>';
+    }).join('');
+  }
+
+  function renderCapex(capex){
+    document.getElementById('capexCount').textContent = capex.length;
+    if (!capex.length){
+      document.getElementById('capexBody').innerHTML = '<div class="empty-note">No capital expenditure items planned.</div>';
+      return;
+    }
+    document.getElementById('capexBody').innerHTML = capex.map(function(c){
+      return '<div class="capex-item"><div><div class="ci-name">' + escapeHtml(c.item) + '</div><div class="ci-reason">' + escapeHtml(c.reason) + '</div></div>' +
+        '<div class="ci-right"><div class="ci-cost">' + money(c.estimatedCost) + '</div><div class="ci-year">' + (c.targetYear || '—') + ' · ' + escapeHtml(c.status) + '</div></div></div>';
+    }).join('');
+  }
+
+  function renderSpend(log){
+    var now = new Date(), year = now.getFullYear();
+    var ytd = log.filter(function(l){ return l.timestamp && l.timestamp.getFullYear() === year; })
+      .reduce(function(s,l){ return s + l.cost + l.materialCost; }, 0);
+    document.getElementById('spendYtd').textContent = money(ytd);
+
+    // last 6 months bar sparkline
+    var months = [];
+    for (var i = 5; i >= 0; i--){
+      var d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      months.push({ key: d.getFullYear() + '-' + d.getMonth(), label: d.toLocaleDateString('en-US', { month:'short' }), total: 0 });
+    }
+    log.forEach(function(l){
+      if (!l.timestamp) return;
+      var key = l.timestamp.getFullYear() + '-' + l.timestamp.getMonth();
+      var m = months.find(function(mm){ return mm.key === key; });
+      if (m) m.total += (l.cost + l.materialCost);
+    });
+    var max = Math.max.apply(null, months.map(function(m){ return m.total; })) || 1;
+    var barW = 26, gap = 10, h = 70;
+    var bars = months.map(function(m, idx){
+      var bh = Math.max(3, (m.total / max) * h);
+      var x = idx * (barW + gap);
+      return '<rect x="' + x + '" y="' + (h - bh) + '" width="' + barW + '" height="' + bh + '" rx="3" fill="var(--rust)" opacity="0.85"></rect>' +
+        '<text x="' + (x + barW/2) + '" y="' + (h + 14) + '" text-anchor="middle" font-size="9.5" fill="var(--ink-soft)" font-family="IBM Plex Sans, sans-serif">' + m.label + '</text>';
+    }).join('');
+    var width = months.length * (barW + gap);
+    document.getElementById('sparklineWrap').innerHTML = '<svg width="100%" height="90" viewBox="0 0 ' + width + ' 90" preserveAspectRatio="xMinYMid meet">' + bars + '</svg>';
+  }
+
+  var assetFilter = 'All', assetSearch = '';
+  function renderAssetFilters(){
+    var opts = ['All', 'Operational', 'Needs Service', 'Out of Order'];
+    document.getElementById('filterRow').innerHTML = opts.map(function(o){
+      return '<button class="filter-chip' + (assetFilter === o ? ' active' : '') + '" data-f="' + escapeHtml(o) + '">' + o + '</button>';
+    }).join('');
+    Array.prototype.forEach.call(document.querySelectorAll('.filter-chip'), function(btn){
+      btn.addEventListener('click', function(){ assetFilter = btn.getAttribute('data-f'); renderAssetTable(window._lastData.assets); renderAssetFilters(); });
+    });
+  }
+
+  function renderAssetTable(assets){
+    var now = new Date();
+    var filtered = assets.filter(function(a){
+      if (assetFilter !== 'All' && a.status !== assetFilter) return false;
+      if (assetSearch){
+        var hay = (a.assetId + ' ' + a.assetName + ' ' + a.location).toLowerCase();
+        if (hay.indexOf(assetSearch.toLowerCase()) === -1) return false;
+      }
+      return true;
+    }).sort(function(a,b){
+      var da = a.nextServiceDue ? a.nextServiceDue.getTime() : Infinity;
+      var db = b.nextServiceDue ? b.nextServiceDue.getTime() : Infinity;
+      return da - db;
+    });
+    document.getElementById('assetCount').textContent = filtered.length + ' of ' + assets.length;
+    if (!filtered.length){
+      document.getElementById('assetTableBody').innerHTML = '<tr><td colspan="5" style="padding:14px 6px; color:var(--ink-soft);">No assets match this filter.</td></tr>';
+      return;
+    }
+    document.getElementById('assetTableBody').innerHTML = filtered.map(function(a){
+      var overdue = a.nextServiceDue && a.nextServiceDue < now;
+      var dueTxt = a.nextServiceDue ? a.nextServiceDue.toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' }) : '—';
+      return '<tr class="' + (overdue ? 'row-overdue' : '') + '">' +
+        '<td><span class="aid">' + escapeHtml(a.assetId) + '</span><br><span class="aname">' + escapeHtml(a.assetName || '') + '</span></td>' +
+        '<td>' + escapeHtml(a.assetType || a.category || '') + '<br><span class="aname">' + escapeHtml(a.location || '') + '</span></td>' +
+        '<td><span class="status-badge ' + statusClass(a.status) + '">' + escapeHtml(a.status) + '</span></td>' +
+        '<td' + (overdue ? ' style="color:var(--rust-dark); font-weight:600;"' : '') + '>' + dueTxt + '</td>' +
+        '<td class="mono">' + money(a.purchasePrice) + '</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  document.getElementById('assetSearch').addEventListener('input', function(e){
+    assetSearch = e.target.value;
+    if (window._lastData) renderAssetTable(window._lastData.assets);
+  });
+
+  /* =========================================================================
+     ORCHESTRATION
+  ========================================================================= */
+  var lastSync = null;
+
+  function renderAll(data){
+    window._lastData = data;
+    renderKpis(data);
+    renderDonut(data.assets);
+    renderServiceList(data.assets);
+    renderFeed(data.log);
+    renderAlerts(data);
+    renderParts(data.parts);
+    renderCapex(data.capex);
+    renderSpend(data.log);
+    renderAssetFilters();
+    renderAssetTable(data.assets);
+
+    var banner = document.getElementById('loadBanner');
+    var dot = document.getElementById('liveDot');
+    if (data.errors && data.errors.length){
+      banner.textContent = 'Some sheets failed to load (' + data.errors.join(', ') + '). Showing whatever loaded successfully.';
+      banner.classList.add('err');
+      dot.classList.add('err');
+    } else {
+      banner.textContent = data.assets.length + ' assets · ' + data.parts.length + ' parts · ' + data.log.length + ' log entries · ' + data.capex.length + ' CAPEX items — live from Ngapori_RAMS_v2.';
+      banner.classList.remove('err');
+      dot.classList.remove('err');
+    }
+    lastSync = new Date();
+  }
+
+  function refresh(manual){
+    var btn = document.getElementById('refreshBtn');
+    if (manual) btn.classList.add('spinning');
+    loadAll(function(data){
+      renderAll(data);
+      if (manual) setTimeout(function(){ btn.classList.remove('spinning'); }, 500);
+    });
+  }
+
+  document.getElementById('refreshBtn').addEventListener('click', function(){ refresh(true); });
+
+  setInterval(function(){
+    document.getElementById('syncAgo').textContent = timeAgo(lastSync);
+  }, 1000);
+
+  setInterval(function(){ refresh(false); }, REFRESH_MS);
+
+  refresh(false);
+</script>
+</body>
+</html>
